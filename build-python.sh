@@ -46,6 +46,8 @@
 #                                   Compile with MinGW.
 #     --mpi
 #                                   Compile MPI version.
+#     --use-int64
+#                                   Use 64-bit dataset row indices.
 #     --no-isolation
 #                                   Assume all build and install dependencies are already installed,
 #                                   don't go to the internet to get them.
@@ -173,6 +175,9 @@ while [ $# -gt 0 ]; do
         ;;
     --time-costs)
         BUILD_ARGS="${BUILD_ARGS} --config-setting=cmake.define.USE_TIMETAG=ON"
+        ;;
+    --use-int64)
+        BUILD_ARGS="${BUILD_ARGS} --config-setting=cmake.define.USE_DATASET_INT64=ON"
         ;;
     --user)
         PIP_INSTALL_ARGS="${PIP_INSTALL_ARGS} --user"

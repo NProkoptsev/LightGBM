@@ -57,6 +57,13 @@ typedef void* ByteBufferHandle; /*!< \brief Handle of ByteBuffer. */
 #  define LIGHTGBM_DEPRECATED(msg)  /*!< \brief Deprecated function. */
 #endif
 
+/*!< \brief type define for dataset rows. */
+#ifdef USE_DATASET_INT64
+typedef int64_t data_size_t;  /*!< \brief dataset rows type int64. */
+#else
+typedef int32_t data_size_t;  /*!< \brief dataset rows type int32. */
+#endif
+
 /*!
  * \brief Get string message of the last error.
  * \return Error information
@@ -88,7 +95,7 @@ LIGHTGBM_C_EXPORT int LGBM_RegisterLogCallback(void (*callback)(const char*));
  * \param[out] out Number of samples. This value is used to pre-allocate memory to hold sample indices when calling ``LGBM_SampleIndices``
  * \return 0 when succeed, -1 when failure happens
  */
-LIGHTGBM_C_EXPORT int LGBM_GetSampleCount(int32_t num_total_row,
+LIGHTGBM_C_EXPORT int LGBM_GetSampleCount(int64_t num_total_row,
                                           const char* parameters,
                                           int* out);
 
@@ -102,10 +109,10 @@ LIGHTGBM_C_EXPORT int LGBM_GetSampleCount(int32_t num_total_row,
  * \param[out] out_len Number of indices
  * \return 0 when succeed, -1 when failure happens
  */
-LIGHTGBM_C_EXPORT int LGBM_SampleIndices(int32_t num_total_row,
+LIGHTGBM_C_EXPORT int LGBM_SampleIndices(int64_t num_total_row,
                                          const char* parameters,
                                          void* out,
-                                         int32_t* out_len);
+                                         int64_t* out_len);
 
 /*!
  * \brief Get a ByteBuffer value at an index.
@@ -154,9 +161,9 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromFile(const char* filename,
 LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromSampledColumn(double** sample_data,
                                                           int** sample_indices,
                                                           int32_t ncol,
-                                                          const int* num_per_col,
-                                                          int32_t num_sample_row,
-                                                          int32_t num_local_row,
+                                                          const data_size_t* num_per_col,
+                                                          int64_t num_sample_row,
+                                                          int64_t num_local_row,
                                                           int64_t num_dist_row,
                                                           const char* parameters,
                                                           DatasetHandle* out);
@@ -178,6 +185,7 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetCreateByReference(const DatasetHandle referenc
  * \param has_weights Whether the dataset has Metadata weights
  * \param has_init_scores Whether the dataset has Metadata initial scores
  * \param has_queries Whether the dataset has Metadata queries/groups
+ * \param has_positions Whether the dataset has Metadata positions/groups
  * \param nclasses Number of initial score classes
  * \param nthreads Number of external threads that will use the PushRows APIs
  * \param omp_max_threads Maximum number of OpenMP threads (-1 for default)
@@ -187,6 +195,7 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetInitStreaming(DatasetHandle dataset,
                                                 int32_t has_weights,
                                                 int32_t has_init_scores,
                                                 int32_t has_queries,
+                                                int32_t has_positions,
                                                 int32_t nclasses,
                                                 int32_t nthreads,
                                                 int32_t omp_max_threads);
@@ -221,9 +230,9 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromSerializedReference(const void* ref_
 LIGHTGBM_C_EXPORT int LGBM_DatasetPushRows(DatasetHandle dataset,
                                            const void* data,
                                            int data_type,
-                                           int32_t nrow,
+                                           int64_t nrow,
                                            int32_t ncol,
-                                           int32_t start_row);
+                                           int64_t start_row);
 
 /*!
  * \brief Push data to existing dataset.
@@ -242,19 +251,21 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetPushRows(DatasetHandle dataset,
  * \param weight Optional pointer to array with nrow weights
  * \param init_score Optional pointer to array with nrow*nclasses initial scores, in column format
  * \param query Optional pointer to array with nrow query values
+ * \param position Optional pointer to array with nrow position values
  * \param tid The id of the calling thread, from 0...N-1 threads
  * \return 0 when succeed, -1 when failure happens
  */
 LIGHTGBM_C_EXPORT int LGBM_DatasetPushRowsWithMetadata(DatasetHandle dataset,
                                                        const void* data,
                                                        int data_type,
-                                                       int32_t nrow,
+                                                       int64_t nrow,
                                                        int32_t ncol,
                                                        int32_t start_row,
                                                        const float* label,
                                                        const float* weight,
                                                        const double* init_score,
-                                                       const int32_t* query,
+                                                       const int64_t* query,
+                                                       const int64_t* position,
                                                        int32_t tid);
 
 /*!
@@ -274,7 +285,7 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetPushRowsWithMetadata(DatasetHandle dataset,
 LIGHTGBM_C_EXPORT int LGBM_DatasetPushRowsByCSR(DatasetHandle dataset,
                                                 const void* indptr,
                                                 int indptr_type,
-                                                const int32_t* indices,
+                                                const void* indices,
                                                 const void* data,
                                                 int data_type,
                                                 int64_t nindptr,
@@ -297,13 +308,14 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetPushRowsByCSR(DatasetHandle dataset,
  * \param weight Optional pointer to array with nindptr-1 weights
  * \param init_score Optional pointer to array with (nindptr-1)*nclasses initial scores, in column format
  * \param query Optional pointer to array with nindptr-1 query values
+ * \param position Optional pointer to array with nindptr-1 position values
  * \param tid The id of the calling thread, from 0...N-1 threads
  * \return 0 when succeed, -1 when failure happens
  */
 LIGHTGBM_C_EXPORT int LGBM_DatasetPushRowsByCSRWithMetadata(DatasetHandle dataset,
                                                             const void* indptr,
                                                             int indptr_type,
-                                                            const int32_t* indices,
+                                                            const void* indices,
                                                             const void* data,
                                                             int data_type,
                                                             int64_t nindptr,
@@ -312,7 +324,8 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetPushRowsByCSRWithMetadata(DatasetHandle datase
                                                             const float* label,
                                                             const float* weight,
                                                             const double* init_score,
-                                                            const int32_t* query,
+                                                            const int64_t* query,
+                                                            const int64_t* position,
                                                             int32_t tid);
 
 /*!
@@ -348,7 +361,7 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetMarkFinished(DatasetHandle dataset);
  */
 LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromCSR(const void* indptr,
                                                 int indptr_type,
-                                                const int32_t* indices,
+                                                const void* indices,
                                                 const void* data,
                                                 int data_type,
                                                 int64_t nindptr,
@@ -393,7 +406,7 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromCSRFunc(void* get_row_funptr,
  */
 LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromCSC(const void* col_ptr,
                                                 int col_ptr_type,
-                                                const int32_t* indices,
+                                                const void* indices,
                                                 const void* data,
                                                 int data_type,
                                                 int64_t ncol_ptr,
@@ -417,7 +430,7 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromCSC(const void* col_ptr,
  */
 LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromMat(const void* data,
                                                 int data_type,
-                                                int32_t nrow,
+                                                int64_t nrow,
                                                 int32_t ncol,
                                                 int is_row_major,
                                                 const char* parameters,
@@ -440,7 +453,7 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromMat(const void* data,
 LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromMats(int32_t nmat,
                                                  const void** data,
                                                  int data_type,
-                                                 int32_t* nrow,
+                                                 int64_t* nrow,
                                                  int32_t ncol,
                                                  int* is_row_major,
                                                  const char* parameters,
@@ -489,8 +502,8 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetCreateFromArrowStream(struct ArrowArrayStream*
  * \return 0 when succeed, -1 when failure happens
  */
 LIGHTGBM_C_EXPORT int LGBM_DatasetGetSubset(const DatasetHandle handle,
-                                            const int32_t* used_row_indices,
-                                            int32_t num_used_row_indices,
+                                            const data_size_t* used_row_indices,
+                                            int64_t num_used_row_indices,
                                             const char* parameters,
                                             DatasetHandle* out);
 
@@ -576,7 +589,7 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetDumpText(DatasetHandle handle,
 LIGHTGBM_C_EXPORT int LGBM_DatasetSetField(DatasetHandle handle,
                                            const char* field_name,
                                            const void* field_data,
-                                           int num_element,
+                                           int64_t num_element,
                                            int type);
 
 /*!
@@ -626,7 +639,7 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetSetFieldFromArrowStream(DatasetHandle handle,
  */
 LIGHTGBM_C_EXPORT int LGBM_DatasetGetField(DatasetHandle handle,
                                            const char* field_name,
-                                           int* out_len,
+                                           int64_t* out_len,
                                            const void** out_ptr,
                                            int* out_type);
 
@@ -646,7 +659,7 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetUpdateParamChecking(const char* old_parameters
  * \return 0 when succeed, -1 when failure happens
  */
 LIGHTGBM_C_EXPORT int LGBM_DatasetGetNumData(DatasetHandle handle,
-                                             int* out);
+                                             int64_t* out);
 
 /*!
  * \brief Get number of features.
@@ -676,6 +689,13 @@ LIGHTGBM_C_EXPORT int LGBM_DatasetGetFeatureNumBin(DatasetHandle handle,
  */
 LIGHTGBM_C_EXPORT int LGBM_DatasetAddFeaturesFrom(DatasetHandle target,
                                                   DatasetHandle source);
+
+/*!
+ * \brief Get current support int64_t or not.
+ * \param[out] out 1 means built with USE_DATASET_INT64(cmake option), 0 not use int64_t
+ * \return 0 when succeed, -1 when failure happens
+ */
+LIGHTGBM_C_EXPORT int LGBM_DatasetGetUseLong(int* out);
 
 /* --- start Booster interfaces */
 
@@ -820,7 +840,7 @@ LIGHTGBM_C_EXPORT int LGBM_BoosterUpdateOneIter(BoosterHandle handle,
  */
 LIGHTGBM_C_EXPORT int LGBM_BoosterRefit(BoosterHandle handle,
                                         const int32_t* leaf_preds,
-                                        int32_t nrow,
+                                        int64_t nrow,
                                         int32_t ncol);
 
 /*!
@@ -1073,7 +1093,7 @@ LIGHTGBM_C_EXPORT int LGBM_FastConfigFree(FastConfigHandle fastConfig);
 LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForCSR(BoosterHandle handle,
                                                 const void* indptr,
                                                 int indptr_type,
-                                                const int32_t* indices,
+                                                const void* indices,
                                                 const void* data,
                                                 int data_type,
                                                 int64_t nindptr,
@@ -1117,7 +1137,7 @@ LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForCSR(BoosterHandle handle,
 LIGHTGBM_C_EXPORT int LGBM_BoosterPredictSparseOutput(BoosterHandle handle,
                                                       const void* indptr,
                                                       int indptr_type,
-                                                      const int32_t* indices,
+                                                      const void* indices,
                                                       const void* data,
                                                       int data_type,
                                                       int64_t nindptr,
@@ -1142,7 +1162,7 @@ LIGHTGBM_C_EXPORT int LGBM_BoosterPredictSparseOutput(BoosterHandle handle,
  * \param data_type Type of ``data`` pointer, can be ``C_API_DTYPE_FLOAT32`` or ``C_API_DTYPE_FLOAT64``
  * \return 0 when succeed, -1 when failure happens
  */
-LIGHTGBM_C_EXPORT int LGBM_BoosterFreePredictSparse(void* indptr, int32_t* indices, void* data, int indptr_type, int data_type);
+LIGHTGBM_C_EXPORT int LGBM_BoosterFreePredictSparse(void* indptr, void* indices, void* data, int indptr_type, int data_type);
 
 /*!
  * \brief Make prediction for a new dataset in CSR format. This method re-uses the internal predictor structure
@@ -1176,7 +1196,7 @@ LIGHTGBM_C_EXPORT int LGBM_BoosterFreePredictSparse(void* indptr, int32_t* indic
 LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForCSRSingleRow(BoosterHandle handle,
                                                          const void* indptr,
                                                          int indptr_type,
-                                                         const int32_t* indices,
+                                                         const void* indices,
                                                          const void* data,
                                                          int data_type,
                                                          int64_t nindptr,
@@ -1251,7 +1271,7 @@ LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForCSRSingleRowFastInit(BoosterHandle h
 LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForCSRSingleRowFast(FastConfigHandle fastConfig_handle,
                                                              const void* indptr,
                                                              const int indptr_type,
-                                                             const int32_t* indices,
+                                                             const void* indices,
                                                              const void* data,
                                                              const int64_t nindptr,
                                                              const int64_t nelem,
@@ -1289,7 +1309,7 @@ LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForCSRSingleRowFast(FastConfigHandle fa
 LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForCSC(BoosterHandle handle,
                                                 const void* col_ptr,
                                                 int col_ptr_type,
-                                                const int32_t* indices,
+                                                const void* indices,
                                                 const void* data,
                                                 int data_type,
                                                 int64_t ncol_ptr,
@@ -1330,7 +1350,7 @@ LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForCSC(BoosterHandle handle,
 LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForMat(BoosterHandle handle,
                                                 const void* data,
                                                 int data_type,
-                                                int32_t nrow,
+                                                int64_t nrow,
                                                 int32_t ncol,
                                                 int is_row_major,
                                                 int predict_type,
@@ -1368,7 +1388,7 @@ LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForMat(BoosterHandle handle,
 LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForMatSingleRow(BoosterHandle handle,
                                                          const void* data,
                                                          int data_type,
-                                                         int ncol,
+                                                         int32_t ncol,
                                                          int is_row_major,
                                                          int predict_type,
                                                          int start_iteration,
@@ -1457,7 +1477,7 @@ LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForMatSingleRowFast(FastConfigHandle fa
 LIGHTGBM_C_EXPORT int LGBM_BoosterPredictForMats(BoosterHandle handle,
                                                  const void** data,
                                                  int data_type,
-                                                 int32_t nrow,
+                                                 int64_t nrow,
                                                  int32_t ncol,
                                                  int predict_type,
                                                  int start_iteration,

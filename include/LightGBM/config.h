@@ -769,6 +769,15 @@ struct Config {
   // desc = **Note**: index starts from ``0`` and it doesn't count the label column when passing type is ``int``, e.g. when label is column\_0 and query\_id is column\_1, the correct parameter is ``query=0``
   std::string group_column = "";
 
+  // type = int or string
+  // alias = position, position_id, position_column
+  // desc = used to specify the position/position id column
+  // desc = use number for index, e.g. ``position=0`` means column\_0 is the position id
+  // desc = add a prefix ``name:`` for column name, e.g. ``position=name:position_id``
+  // desc = **Note**: works only in case of loading data directly from text file
+  // desc = **Note**: index starts from ``0`` and it doesn't count the label column when passing type is ``int``, e.g. when label is column\_0 and position\_id is column\_1, the correct parameter is ``position=0``
+  std::string position_column = "";
+
   // type = multi-int or string
   // alias = ignore_feature, blacklist
   // desc = used to specify some ignoring columns in training
@@ -1061,7 +1070,7 @@ struct Config {
   // alias = ndcg_eval_at, ndcg_at, map_eval_at, map_at
   // desc = used only with ``ndcg`` and ``map`` metrics
   // desc = `NDCG <https://en.wikipedia.org/wiki/Discounted_cumulative_gain#Normalized_DCG>`__ and `MAP <https://makarandtapaswi.wordpress.com/2012/07/02/intuition-behind-average-precision-and-map/>`__ evaluation positions, separated by ``,``
-  std::vector<int> eval_at;
+  std::vector<data_size_t> eval_at;
 
   // check = >0
   // desc = used only with ``multi_error`` metric

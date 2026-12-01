@@ -319,6 +319,7 @@ def train(
     booster.best_iteration = 0
 
     # start training
+    first_evaluation = True
     for i in range(init_iteration, init_iteration + num_boost_round):
         for cb in callbacks_before_iter:
             cb(
@@ -336,6 +337,8 @@ def train(
 
         evaluation_result_list: List[EvalResult] = []
         # check evaluation result.
+        if (i + 1) % params.get("metric_freq", 1) != 0 and params.get("early_stopping_round", 0) <= 0:
+            continue
         if valid_sets is not None:
             if is_valid_contain_train:
                 evaluation_result_list.extend(booster.eval_train(feval))
@@ -350,8 +353,10 @@ def train(
                         begin_iteration=init_iteration,
                         end_iteration=init_iteration + num_boost_round,
                         evaluation_result_list=evaluation_result_list,
+                        _first_evaluation=first_evaluation,
                     )
                 )
+            first_evaluation = False
         except callback.EarlyStopException as earlyStopException:
             booster.best_iteration = earlyStopException.best_iteration + 1
             evaluation_result_list = earlyStopException.best_score

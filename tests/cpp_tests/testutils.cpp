@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+using LightGBM::data_size_t;
 using LightGBM::Log;
 using LightGBM::Random;
 
@@ -37,44 +38,46 @@ int TestUtils::LoadDatasetFromExamples(const char* filename, const char* config,
 * Creates fake data in the passed vectors.
 */
 void TestUtils::CreateRandomDenseData(
-  int32_t nrows,
+  int64_t nrows,
   int32_t ncols,
   int32_t nclasses,
   std::vector<double>* features,
   std::vector<float>* labels,
   std::vector<float>* weights,
   std::vector<double>* init_scores,
-  std::vector<int32_t>* groups) {
+  std::vector<int64_t>* groups,
+  std::vector<int64_t>* positions) {
   Random rand(42);
   features->reserve(nrows * ncols);
 
-  for (int32_t row = 0; row < nrows; row++) {
+  for (int64_t row = 0; row < nrows; row++) {
     for (int32_t col = 0; col < ncols; col++) {
       features->push_back(rand.NextFloat());
     }
   }
 
-  CreateRandomMetadata(nrows, nclasses, labels, weights, init_scores, groups);
+  CreateRandomMetadata(nrows, nclasses, labels, weights, init_scores, groups, positions);
 }
 
 /*!
 * Creates fake data in the passed vectors.
 */
 void TestUtils::CreateRandomSparseData(
-  int32_t nrows,
+  int64_t nrows,
   int32_t ncols,
   int32_t nclasses,
   float sparse_percent,
   std::vector<int32_t>* indptr,
-  std::vector<int32_t>* indices,
+  std::vector<int64_t>* indices,
   std::vector<double>* values,
   std::vector<float>* labels,
   std::vector<float>* weights,
   std::vector<double>* init_scores,
-  std::vector<int32_t>* groups) {
+  std::vector<int64_t>* groups,
+  std::vector<int64_t>* positions) {
   Random rand(42);
   indptr->reserve(static_cast<int32_t>(nrows + 1));
-  indices->reserve(static_cast<int32_t>(sparse_percent * nrows * ncols));
+  indices->reserve(static_cast<int64_t>(sparse_percent * nrows * ncols));
   values->reserve(static_cast<int32_t>(sparse_percent * nrows * ncols));
 
   indptr->push_back(0);
@@ -89,18 +92,19 @@ void TestUtils::CreateRandomSparseData(
     indptr->push_back(static_cast<int32_t>(indices->size() - 1));
   }
 
-  CreateRandomMetadata(nrows, nclasses, labels, weights, init_scores, groups);
+  CreateRandomMetadata(nrows, nclasses, labels, weights, init_scores, groups, positions);
 }
 
 /*!
 * Creates fake data in the passed vectors.
 */
-void TestUtils::CreateRandomMetadata(int32_t nrows,
+void TestUtils::CreateRandomMetadata(int64_t nrows,
   int32_t nclasses,
   std::vector<float>* labels,
   std::vector<float>* weights,
   std::vector<double>* init_scores,
-  std::vector<int32_t>* groups) {
+  std::vector<int64_t>* groups,
+  std::vector<int64_t>* positions) {
   Random rand(42);
   labels->reserve(nrows);
   if (weights) {
@@ -112,10 +116,14 @@ void TestUtils::CreateRandomMetadata(int32_t nrows,
   if (groups) {
     groups->reserve(nrows);
   }
+  if (positions) {
+    positions->reserve(nrows);
+  }
 
-  int32_t group = 0;
+  int64_t group = 0;
+  int64_t position = 0;
 
-  for (int32_t row = 0; row < nrows; row++) {
+  for (int64_t row = 0; row < nrows; row++) {
     labels->push_back(rand.NextFloat());
     if (weights) {
       weights->push_back(rand.NextFloat());
@@ -128,14 +136,19 @@ void TestUtils::CreateRandomMetadata(int32_t nrows,
     if (groups) {
       if (rand.NextFloat() > 0.95) {
         group++;
+        position = 0;
       }
       groups->push_back(group);
+    }
+    if (positions) {
+      positions->push_back(position);
+      position++;
     }
   }
 }
 
 void TestUtils::StreamDenseDataset(DatasetHandle dataset_handle,
-  int32_t nrows,
+  int64_t nrows,
   int32_t ncols,
   int32_t nclasses,
   int32_t batch_count,
@@ -143,7 +156,8 @@ void TestUtils::StreamDenseDataset(DatasetHandle dataset_handle,
   const std::vector<float>* labels,
   const std::vector<float>* weights,
   const std::vector<double>* init_scores,
-  const std::vector<int32_t>* groups) {
+  const std::vector<int64_t>* groups,
+  const std::vector<int64_t>* positions) {
   int result = LGBM_DatasetSetWaitForManualFinish(dataset_handle, 1);
   EXPECT_EQ(0, result) << "LGBM_DatasetSetWaitForManualFinish result code: " << result;
 
@@ -167,14 +181,19 @@ void TestUtils::StreamDenseDataset(DatasetHandle dataset_handle,
     init_scores_ptr = init_score_batch.data();
   }
 
-  const int32_t* groups_ptr = nullptr;
+  const int64_t* groups_ptr = nullptr;
   if (groups) {
     groups_ptr = groups->data();
   }
 
+  const int64_t* positions_ptr = nullptr;
+  if (positions) {
+    positions_ptr = positions->data();
+  }
+
   auto start_time = std::chrono::steady_clock::now();
 
-  for (int32_t i = 0; i < nrows; i += batch_count) {
+  for (int64_t i = 0; i < nrows; i += batch_count) {
     if (init_scores) {
       init_scores_ptr = CreateInitScoreBatch(&init_score_batch, i, nrows, nclasses, batch_count, init_scores);
     }
@@ -189,6 +208,7 @@ void TestUtils::StreamDenseDataset(DatasetHandle dataset_handle,
                                               weights_ptr,
                                               init_scores_ptr,
                                               groups_ptr,
+                                              positions_ptr,
                                               0);
     EXPECT_EQ(0, result) << "LGBM_DatasetPushRowsWithMetadata result code: " << result;
     if (result != 0) {
@@ -203,6 +223,9 @@ void TestUtils::StreamDenseDataset(DatasetHandle dataset_handle,
     if (groups_ptr) {
       groups_ptr += batch_count;
     }
+    if (positions_ptr) {
+      positions_ptr += batch_count;
+    }
   }
 
   auto cur_time = std::chrono::steady_clock::now();
@@ -210,16 +233,17 @@ void TestUtils::StreamDenseDataset(DatasetHandle dataset_handle,
 }
 
 void TestUtils::StreamSparseDataset(DatasetHandle dataset_handle,
-                                    int32_t nrows,
+                                    int64_t nrows,
                                     int32_t nclasses,
                                     int32_t batch_count,
                                     const std::vector<int32_t>* indptr,
-                                    const std::vector<int32_t>* indices,
+                                    const std::vector<int64_t>* indices,
                                     const std::vector<double>* values,
                                     const std::vector<float>* labels,
                                     const std::vector<float>* weights,
                                     const std::vector<double>* init_scores,
-                                    const std::vector<int32_t>* groups) {
+                                    const std::vector<int64_t>* groups,
+                                    const std::vector<int64_t>* positions) {
   int result = LGBM_DatasetSetWaitForManualFinish(dataset_handle, 1);
   EXPECT_EQ(0, result) << "LGBM_DatasetSetWaitForManualFinish result code: " << result;
 
@@ -229,7 +253,7 @@ void TestUtils::StreamSparseDataset(DatasetHandle dataset_handle,
   }
 
   const int32_t* indptr_ptr = indptr->data();
-  const int32_t* indices_ptr = indices->data();
+  const int64_t* indices_ptr = indices->data();
   const double* values_ptr = values->data();
   const float* labels_ptr = labels->data();
   const float* weights_ptr = nullptr;
@@ -237,9 +261,14 @@ void TestUtils::StreamSparseDataset(DatasetHandle dataset_handle,
     weights_ptr = weights->data();
   }
 
-  const int32_t* groups_ptr = nullptr;
+  const int64_t* groups_ptr = nullptr;
   if (groups) {
     groups_ptr = groups->data();
+  }
+
+  const int64_t* positions_ptr = nullptr;
+  if (positions) {
+    positions_ptr = positions->data();
   }
 
   auto start_time = std::chrono::steady_clock::now();
@@ -253,20 +282,21 @@ void TestUtils::StreamSparseDataset(DatasetHandle dataset_handle,
   threads.reserve(thread_count);
   for (int32_t t = 0; t < thread_count; ++t) {
     std::thread th(TestUtils::PushSparseBatch,
-                    dataset_handle,
-                    nrows,
-                    nclasses,
-                    batch_count,
-                    indptr,
-                    indptr_ptr,
-                    indices_ptr,
-                    values_ptr,
-                    labels_ptr,
-                    weights_ptr,
-                    init_scores,
-                    groups_ptr,
-                    thread_count,
-                    t);
+                   dataset_handle,
+                   nrows,
+                   nclasses,
+                   batch_count,
+                   indptr,
+                   indptr_ptr,
+                   indices_ptr,
+                   values_ptr,
+                   labels_ptr,
+                   weights_ptr,
+                   init_scores,
+                   groups_ptr,
+                   positions_ptr,
+                   thread_count,
+                   t);
     threads.push_back(std::move(th));
   }
 
@@ -282,22 +312,23 @@ void TestUtils::StreamSparseDataset(DatasetHandle dataset_handle,
   * Note that rows are still pushed in microbatches within their range.
   */
 void TestUtils::PushSparseBatch(DatasetHandle dataset_handle,
-                                int32_t nrows,
+                                int64_t nrows,
                                 int32_t nclasses,
                                 int32_t batch_count,
                                 const std::vector<int32_t>* indptr,
                                 const int32_t* indptr_ptr,
-                                const int32_t* indices_ptr,
+                                const int64_t* indices_ptr,
                                 const double* values_ptr,
                                 const float* labels_ptr,
                                 const float* weights_ptr,
                                 const std::vector<double>* init_scores,
-                                const int32_t* groups_ptr,
+                                const int64_t* groups_ptr,
+                                const int64_t* positions_ptr,
                                 int32_t thread_count,
                                 int32_t thread_id) {
-  int32_t threadChunkSize = nrows / thread_count;
-  int32_t startIndex = threadChunkSize * thread_id;
-  int32_t stopIndex = startIndex + threadChunkSize;
+  int64_t threadChunkSize = nrows / thread_count;
+  int64_t startIndex = threadChunkSize * thread_id;
+  int64_t stopIndex = startIndex + threadChunkSize;
 
   indptr_ptr += threadChunkSize * thread_id;
   labels_ptr += threadChunkSize * thread_id;
@@ -307,8 +338,11 @@ void TestUtils::PushSparseBatch(DatasetHandle dataset_handle,
   if (groups_ptr) {
     groups_ptr += threadChunkSize * thread_id;
   }
+  if (positions_ptr) {
+    positions_ptr += threadChunkSize * thread_id;
+  }
 
-  for (int32_t i = startIndex; i < stopIndex; i += batch_count) {
+  for (int64_t i = startIndex; i < stopIndex; i += batch_count) {
     // Since init_scores are in a column format, but need to be pushed as rows, we have to extract each batch
     std::vector<double> init_score_batch;
     const double* init_scores_ptr = nullptr;
@@ -332,6 +366,7 @@ void TestUtils::PushSparseBatch(DatasetHandle dataset_handle,
                                                         weights_ptr,
                                                         init_scores_ptr,
                                                         groups_ptr,
+                                                        positions_ptr,
                                                         thread_id);
     EXPECT_EQ(0, result) << "LGBM_DatasetPushRowsByCSRWithMetadata result code: " << result;
     if (result != 0) {
@@ -346,15 +381,18 @@ void TestUtils::PushSparseBatch(DatasetHandle dataset_handle,
     if (groups_ptr) {
       groups_ptr += batch_count;
     }
+    if (positions_ptr) {
+      positions_ptr += batch_count;
+    }
   }
 }
-
 
 void TestUtils::AssertMetadata(const Metadata* metadata,
   const std::vector<float>* ref_labels,
   const std::vector<float>* ref_weights,
   const std::vector<double>* ref_init_scores,
-  const std::vector<int32_t>* ref_groups) {
+  const std::vector<int64_t>* ref_groups,
+  const std::vector<int64_t>* ref_positions) {
   const float* labels = metadata->label();
   auto nTotal = static_cast<int32_t>(ref_labels->size());
   for (auto i = 0; i < nTotal; i++) {
@@ -394,7 +432,7 @@ void TestUtils::AssertMetadata(const Metadata* metadata,
     FAIL() << "Expected non-null init_scores";
   }
 
-  const int32_t* query_boundaries = metadata->query_boundaries();
+  const data_size_t* query_boundaries = metadata->query_boundaries();
   if (query_boundaries) {
     if (!ref_groups) {
       FAIL() << "Expected null query_boundaries";
@@ -420,18 +458,33 @@ void TestUtils::AssertMetadata(const Metadata* metadata,
   } else if (ref_groups) {
     FAIL() << "Expected non-null query_boundaries";
   }
+
+  const int64_t* positions = metadata->positions();
+  if (positions) {
+    if (!ref_positions) {
+      FAIL() << "Expected null positions";
+    }
+    for (auto i = 0; i < nTotal; i++) {
+      EXPECT_EQ(ref_positions->at(i), positions[i]) << "Inserted data: " << ref_positions->at(i);
+      if (ref_positions->at(i) != positions[i]) {
+        FAIL() << "Mismatched positions";  // This forces an immediate failure, which EXPECT_EQ does not
+      }
+    }
+  } else if (ref_positions) {
+    FAIL() << "Expected non-null positions";
+  }
 }
 
 const double* TestUtils::CreateInitScoreBatch(std::vector<double>* init_score_batch,
-  int32_t index,
-  int32_t nrows,
+  int64_t index,
+  int64_t nrows,
   int32_t nclasses,
   int32_t batch_count,
   const std::vector<double>* original_init_scores) {
   // Extract a set of rows from the column-based format (still maintaining column based format)
   init_score_batch->clear();
   for (int32_t c = 0; c < nclasses; c++) {
-    for (int32_t row = index; row < index + batch_count; row++) {
+    for (int64_t row = index; row < index + batch_count; row++) {
       init_score_batch->push_back(original_init_scores->at(row + nrows * c));
     }
   }

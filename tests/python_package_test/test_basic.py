@@ -12,6 +12,7 @@ import pytest
 from scipy import sparse
 
 import lightgbm as lgb
+from lightgbm.basic import _dataset_row_dtype
 
 from .utils import (
     BuildInfo,
@@ -640,11 +641,11 @@ def test_dataset_construction_overwrites_user_provided_metadata_fields():
     # constructed, get_* methods should return numpy arrays, even when the provided
     # input was a list of floats or ints
     dtrain.construct()
-    expected_group = np.array([1, 1], dtype=np.int32)
+    expected_group = np.array([1, 1], dtype=_dataset_row_dtype())
     np_assert_array_equal(dtrain.group, expected_group, strict=True)
     np_assert_array_equal(dtrain.get_group(), expected_group, strict=True)
     # get_field("group") returns a numpy array with boundaries, instead of size
-    np_assert_array_equal(dtrain.get_field("group"), np.array([0, 1, 2], dtype=np.int32), strict=True)
+    np_assert_array_equal(dtrain.get_field("group"), np.array([0, 1, 2], dtype=_dataset_row_dtype()), strict=True)
 
     expected_init_score = np.array(
         [0.312, 0.708],
@@ -659,10 +660,7 @@ def test_dataset_construction_overwrites_user_provided_metadata_fields():
     np_assert_array_equal(dtrain.get_field("label"), expected_label, strict=True)
 
     if not BuildInfo.has_cuda:
-        # NOTE: "position" is converted to int32 on the C++ side and remapped to dense
-        # internal indices in encounter order. Here the input [0, 1] is already dense
-        # starting from 0 in encounter order, so the remap is the identity.
-        expected_position = np.array([0, 1], dtype=np.int32)
+        expected_position = np.array([0, 1], dtype=_dataset_row_dtype())
         np_assert_array_equal(dtrain.position, expected_position, strict=True)
         np_assert_array_equal(dtrain.get_position(), expected_position, strict=True)
         np_assert_array_equal(dtrain.get_field("position"), expected_position, strict=True)
@@ -677,14 +675,14 @@ def test_dataset_construction_overwrites_user_provided_metadata_fields():
     BuildInfo.has_cuda,
     reason="Positions in learning to rank is not supported in CUDA version yet",
 )
-def test_set_position_updates_self_position_with_remapped_int32_values():
-    # Position values are remapped to dense int32 indices in the order they are first
+def test_set_position_updates_self_position_with_remapped_values():
+    # Position values are remapped to dense indices in the order they are first
     # encountered. With input [3, 1, 0, 2, 4, 3, 1, 0, 2, 4]:
     #   3 -> 0 (first encountered), 1 -> 1, 0 -> 2, 2 -> 3, 4 -> 4
     X = np.arange(20, dtype=np.float64).reshape(10, 2)
     y = np.arange(10, dtype=np.float64)
     position = np.array([3, 1, 0, 2, 4, 3, 1, 0, 2, 4], dtype=np.int64)
-    expected = np.array([0, 1, 2, 3, 4, 0, 1, 2, 3, 4], dtype=np.int32)
+    expected = np.array([0, 1, 2, 3, 4, 0, 1, 2, 3, 4], dtype=_dataset_row_dtype())
 
     # set via constructor
     dtrain = lgb.Dataset(
@@ -1238,10 +1236,10 @@ def test_set_field_none_removes_field(rng, field_name):
 
     if field_name == "group":
         field = [5, 5]
-        expected = np.array([0, 5, 10], dtype=np.int32)
+        expected = np.array([0, 5, 10], dtype=_dataset_row_dtype())
     elif field_name == "position":
         field = [100, 20, 100, 10, 30, 10, 30, 10, 30, 30]
-        expected = np.array([0, 1, 0, 2, 3, 2, 3, 2, 3, 3], dtype=np.int32)
+        expected = np.array([0, 1, 0, 2, 3, 2, 3, 2, 3, 3], dtype=_dataset_row_dtype())
     else:
         field = rng.uniform(size=10)
         expected = field.astype(np.float64 if field_name == "init_score" else np.float32)

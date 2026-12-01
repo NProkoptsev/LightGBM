@@ -1,3 +1,4 @@
+
 /*!
  * Copyright (c) 2016-2026 Microsoft Corporation. All rights reserved.
  * Copyright (c) 2016-2026 The LightGBM developers. All rights reserved.
@@ -165,6 +166,8 @@ class Network {
   static void ReduceScatter(char* input, comm_size_t input_size, int type_size,
                             const comm_size_t* block_start, const comm_size_t* block_len, char* output, comm_size_t output_size,
                             const ReduceFunction& reducer);
+
+  static bool TryReduceSumScatter(double* input, double* output, const comm_size_t* block_len);
 
   template<class T>
   static T GlobalSyncUpByMin(T local) {

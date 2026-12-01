@@ -71,6 +71,7 @@ class CallbackEnv:
     begin_iteration: int
     end_iteration: int
     evaluation_result_list: Optional[List[EvalResult]]
+    _first_evaluation: bool = False
 
 
 def _is_using_cv(env: CallbackEnv) -> bool:
@@ -162,7 +163,7 @@ class _RecordEvaluationCallback:
                 self.eval_result[item.dataset_name].setdefault(item.metric_name, [])
 
     def __call__(self, env: CallbackEnv) -> None:
-        if env.iteration == env.begin_iteration:
+        if env.iteration == env.begin_iteration or env._first_evaluation:
             self._init(env)
         if env.evaluation_result_list is None:
             raise RuntimeError(
@@ -407,7 +408,7 @@ class _EarlyStoppingCallback:
             )
 
     def __call__(self, env: CallbackEnv) -> None:
-        if env.iteration == env.begin_iteration:
+        if env.iteration == env.begin_iteration or env._first_evaluation:
             self._init(env)
         if not self.enabled:
             return

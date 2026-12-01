@@ -106,6 +106,22 @@ def test_binary():
     assert evals_result["valid_0"]["binary_logloss"][-1] == pytest.approx(ret)
 
 
+def test_record_evaluation_with_metric_freq():
+    x = np.arange(60).reshape(30, 2)
+    train = lgb.Dataset(x, label=x[:, 0])
+    results = {"stale": {}}
+    booster = lgb.train(
+        {"metric_freq": 2, "min_data_in_leaf": 2, "verbosity": -1},
+        train,
+        num_boost_round=4,
+        valid_sets=[train],
+        callbacks=[lgb.record_evaluation(results)],
+    )
+    assert set(results) == {"training"}
+    assert len(results["training"]["l2"]) == 2
+    assert results["training"]["l2"][-1] == booster.best_score["training"]["l2"]
+
+
 def test_rf():
     X, y = load_breast_cancer(return_X_y=True)
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.1, random_state=42)
@@ -1808,6 +1824,7 @@ def test_all_expected_params_are_written_out_to_model_text(tmp_path):
         "[label_column: ]",
         "[weight_column: ]",
         "[group_column: ]",
+        "[position_column: ]",
         "[ignore_column: ]",
         "[categorical_feature: ]",
         "[forcedbins_filename: ]",
@@ -3732,6 +3749,7 @@ def test_dataset_update_params(rng):
         "label_column": 0,
         "weight_column": 0,
         "group_column": 0,
+        "position_column": 0,
         "ignore_column": 0,
         "min_data_in_leaf": 10,
         "linear_tree": False,
@@ -3756,6 +3774,7 @@ def test_dataset_update_params(rng):
         "label_column": 1,
         "weight_column": 1,
         "group_column": 1,
+        "position_column": 1,
         "ignore_column": 1,
         "forcedbins_filename": "/some/path/forcedbins.json",
         "min_data_in_leaf": 2,

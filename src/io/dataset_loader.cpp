@@ -30,6 +30,7 @@ DatasetLoader::DatasetLoader(const Config& io_config, const PredictFunction& pre
   label_idx_ = 0;
   weight_idx_ = NO_SPECIFIC;
   group_idx_ = NO_SPECIFIC;
+  position_idx_ = NO_SPECIFIC;
   SetHeader(filename);
   store_raw_ = false;
   if (io_config.linear_tree) {
@@ -173,6 +174,26 @@ void DatasetLoader::SetHeader(const char* filename) {
       ignore_features_.emplace(group_idx_);
     }
   }
+  // load position idx
+  if (config_.position_column.size() > 0) {
+    if (Common::StartsWith(config_.position_column, name_prefix)) {
+      std::string name = config_.position_column.substr(name_prefix.size());
+      if (name2idx.count(name) > 0) {
+        position_idx_ = name2idx[name];
+        Log::Info("Using column %s as position", name.c_str());
+      } else {
+        Log::Fatal("Could not find position column %s in data file", name.c_str());
+      }
+    } else {
+      if (!Common::AtoiAndCheck(config_.position_column.c_str(), &position_idx_)) {
+        Log::Fatal("position_column is not a number,\n"
+                   "if you want to use a column name,\n"
+                   "please add the prefix \"name:\" to the column name");
+      }
+      Log::Info("Using column number %d as position", position_idx_);
+    }
+    ignore_features_.emplace(position_idx_);
+  }
   if (config_.categorical_feature.size() > 0) {
     if (Common::StartsWith(config_.categorical_feature, name_prefix)) {
       std::string names = config_.categorical_feature.substr(name_prefix.size());
@@ -249,7 +270,7 @@ Dataset* DatasetLoader::LoadFromFile(const char* filename, int rank, int num_mac
         dataset->ResizeRaw(dataset->num_data_);
       }
       // initialize label
-      dataset->metadata_.Init(dataset->num_data_, weight_idx_, group_idx_);
+      dataset->metadata_.Init(dataset->num_data_, weight_idx_, group_idx_, position_idx_);
       // extract features
       ExtractFeaturesFromMemory(&text_data, parser.get(), dataset.get());
       text_data.clear();
@@ -270,7 +291,7 @@ Dataset* DatasetLoader::LoadFromFile(const char* filename, int rank, int num_mac
         dataset->ResizeRaw(dataset->num_data_);
       }
       // initialize label
-      dataset->metadata_.Init(dataset->num_data_, weight_idx_, group_idx_);
+      dataset->metadata_.Init(dataset->num_data_, weight_idx_, group_idx_, position_idx_);
       Log::Info("Making second pass...");
       // extract features
       ExtractFeaturesFromFile(filename, parser.get(), used_data_indices, dataset.get());
@@ -326,7 +347,7 @@ Dataset* DatasetLoader::LoadFromFileAlignWithOtherDataset(const char* filename, 
       auto text_data = LoadTextDataToMemory(filename, dataset->metadata_, 0, 1, &num_global_data, &used_data_indices);
       dataset->num_data_ = static_cast<data_size_t>(text_data.size());
       // initialize label
-      dataset->metadata_.Init(dataset->num_data_, weight_idx_, group_idx_);
+      dataset->metadata_.Init(dataset->num_data_, weight_idx_, group_idx_, position_idx_);
       dataset->CreateValid(train_data);
       if (dataset->has_raw()) {
         dataset->ResizeRaw(dataset->num_data_);
@@ -340,7 +361,7 @@ Dataset* DatasetLoader::LoadFromFileAlignWithOtherDataset(const char* filename, 
       dataset->num_data_ = static_cast<data_size_t>(text_reader.CountLine());
       num_global_data = dataset->num_data_;
       // initialize label
-      dataset->metadata_.Init(dataset->num_data_, weight_idx_, group_idx_);
+      dataset->metadata_.Init(dataset->num_data_, weight_idx_, group_idx_, position_idx_);
       dataset->CreateValid(train_data);
       if (dataset->has_raw()) {
         dataset->ResizeRaw(dataset->num_data_);
@@ -415,7 +436,8 @@ Dataset* DatasetLoader::LoadFromSerializedReference(const char* binary_data, siz
   int has_weights = config_.weight_column.size() > 0;
   int has_init_scores = num_classes > 0;
   int has_queries = config_.group_column.size() > 0;
-  dataset->metadata_.Init(num_data, has_weights, has_init_scores, has_queries, num_classes);
+  int has_positions = config_.position_column.size() > 0;
+  dataset->metadata_.Init(num_data, has_weights, has_init_scores, has_queries, has_positions, num_classes);
 
   Log::Info("Loaded reference dataset: %d features, %d num_data", dataset->num_features_, num_data);
 
@@ -423,7 +445,7 @@ Dataset* DatasetLoader::LoadFromSerializedReference(const char* binary_data, siz
 }
 
 Dataset* DatasetLoader::LoadFromBinFile(const char* data_filename, const char* bin_filename,
-                                        int rank, int num_machines, int* num_global_data,
+                                        int rank, int num_machines, data_size_t* num_global_data,
                                         std::vector<data_size_t>* used_data_indices) {
   auto dataset = std::unique_ptr<Dataset>(new Dataset());
   auto reader = VirtualFileReader::Make(bin_filename);
@@ -601,7 +623,7 @@ Dataset* DatasetLoader::LoadFromBinFile(const char* data_filename, const char* b
 Dataset* DatasetLoader::ConstructFromSampleData(double** sample_values,
                                                 int** sample_indices,
                                                 int num_col,
-                                                const int* num_per_col,
+                                                const data_size_t* num_per_col,
                                                 size_t total_sample_size,
                                                 data_size_t num_local_data,
                                                 int64_t num_dist_data) {
@@ -955,6 +977,9 @@ void DatasetLoader::CheckDataset(const Dataset* dataset, bool is_load_from_binar
     if (config_.group_column != "") {
       Log::Warning("Parameter group_column works only in case of loading data directly from text file. It will be ignored when loading from binary file.");
     }
+    if (config_.position_column != "") {
+      Log::Warning("Parameter position_column works only in case of loading data directly from text file. It will be ignored when loading from binary file.");
+    }
     if (config_.ignore_column != "") {
       Log::Warning("Parameter ignore_column works only in case of loading data directly from text file. It will be ignored when loading from binary file.");
     }
@@ -968,7 +993,7 @@ void DatasetLoader::CheckDataset(const Dataset* dataset, bool is_load_from_binar
 }
 
 std::vector<std::string> DatasetLoader::LoadTextDataToMemory(const char* filename, const Metadata& metadata,
-                                                             int rank, int num_machines, int* num_global_data,
+                                                             int rank, int num_machines, data_size_t* num_global_data,
                                                              std::vector<data_size_t>* used_data_indices) {
   TextReader<data_size_t> text_reader(filename, config_.header, config_.file_load_progress_interval_bytes);
   used_data_indices->clear();
@@ -1020,7 +1045,7 @@ std::vector<std::string> DatasetLoader::SampleTextDataFromMemory(const std::vect
   if (static_cast<size_t>(sample_cnt) > data.size()) {
     sample_cnt = static_cast<int>(data.size());
   }
-  auto sample_indices = random_.Sample(static_cast<int>(data.size()), sample_cnt);
+  auto sample_indices = random_.Sample<int>(static_cast<int>(data.size()), sample_cnt);
   std::vector<std::string> out(sample_indices.size());
   for (size_t i = 0; i < sample_indices.size(); ++i) {
     const size_t idx = sample_indices[i];
@@ -1030,7 +1055,7 @@ std::vector<std::string> DatasetLoader::SampleTextDataFromMemory(const std::vect
 }
 
 std::vector<std::string> DatasetLoader::SampleTextDataFromFile(const char* filename, const Metadata& metadata,
-                                                               int rank, int num_machines, int* num_global_data,
+                                                               int rank, int num_machines, data_size_t* num_global_data,
                                                                std::vector<data_size_t>* used_data_indices) {
   const data_size_t sample_cnt = static_cast<data_size_t>(config_.bin_construct_sample_cnt);
   TextReader<data_size_t> text_reader(filename, config_.header, config_.file_load_progress_interval_bytes);
@@ -1129,6 +1154,7 @@ void DatasetLoader::ConstructBinMappersFromTextData(int rank, int num_machines,
   }
   CHECK(weight_idx_ < 0 || weight_idx_ < dataset->num_total_features_);
   CHECK(group_idx_ < 0 || group_idx_ < dataset->num_total_features_);
+  CHECK(position_idx_ < 0 || position_idx_ < dataset->num_total_features_);
 
   // fill feature_names_ if not header
   if (feature_names_.empty()) {
@@ -1314,6 +1340,8 @@ void DatasetLoader::ExtractFeaturesFromMemory(std::vector<std::string>* text_dat
             dataset->metadata_.SetWeightAt(i, static_cast<label_t>(inner_data.second));
           } else if (inner_data.first == group_idx_) {
             dataset->metadata_.SetQueryAt(i, static_cast<data_size_t>(inner_data.second));
+          } else if (inner_data.first == position_idx_) {
+            dataset->metadata_.SetPositionAt(i, static_cast<data_size_t>(inner_data.second));
           }
         }
       }
@@ -1373,6 +1401,8 @@ void DatasetLoader::ExtractFeaturesFromMemory(std::vector<std::string>* text_dat
             dataset->metadata_.SetWeightAt(i, static_cast<label_t>(inner_data.second));
           } else if (inner_data.first == group_idx_) {
             dataset->metadata_.SetQueryAt(i, static_cast<data_size_t>(inner_data.second));
+          } else if (inner_data.first == position_idx_) {
+            dataset->metadata_.SetPositionAt(i, static_cast<data_size_t>(inner_data.second));
           }
         }
       }
@@ -1410,7 +1440,7 @@ void DatasetLoader::ExtractFeaturesFromFile(const char* filename, const Parser* 
     double tmp_label = 0.0f;
     std::vector<float> feature_row(dataset->num_features_);
     OMP_INIT_EX();
-    #pragma omp parallel for num_threads(OMP_NUM_THREADS()) schedule(static) private(oneline_features) firstprivate(tmp_label, feature_row)
+    #pragma omp parallel for num_threads(OMP_NUM_THREADS()) schedule(dynamic) private(oneline_features) firstprivate(tmp_label, feature_row)
     for (data_size_t i = 0; i < static_cast<data_size_t>(lines.size()); ++i) {
       OMP_LOOP_EX_BEGIN();
       const int tid = omp_get_thread_num();
@@ -1448,6 +1478,8 @@ void DatasetLoader::ExtractFeaturesFromFile(const char* filename, const Parser* 
             dataset->metadata_.SetWeightAt(start_idx + i, static_cast<label_t>(inner_data.second));
           } else if (inner_data.first == group_idx_) {
             dataset->metadata_.SetQueryAt(start_idx + i, static_cast<data_size_t>(inner_data.second));
+          } else if (inner_data.first == position_idx_) {
+            dataset->metadata_.SetPositionAt(start_idx + i, static_cast<data_size_t>(inner_data.second));
           }
         }
       }

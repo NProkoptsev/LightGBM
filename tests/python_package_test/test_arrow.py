@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 import lightgbm as lgb
+from lightgbm.basic import _dataset_row_dtype
 
 from .utils import assert_datasets_equal, np_assert_array_equal
 
@@ -304,8 +305,8 @@ def test_dataset_construct_groups(group_data, arrow_type):
     dataset = lgb.Dataset(data, group=groups, params=dummy_dataset_params())
     dataset.construct()
 
-    expected_boundaries = np.array([0, 2, 5], dtype=np.int32)
-    expected_group_sizes = np.array([2, 3], dtype=np.int32)
+    expected_boundaries = np.array([0, 2, 5], dtype=_dataset_row_dtype())
+    expected_group_sizes = np.array([2, 3], dtype=_dataset_row_dtype())
     np_assert_array_equal(expected_group_sizes, dataset.get_group(), strict=True)
     np_assert_array_equal(expected_boundaries, dataset.get_field("group"), strict=True)
 
@@ -329,7 +330,7 @@ def test_dataset_construct_position(position_data, arrow_type):
     dataset = lgb.Dataset(data, label=[0, 1, 0, 1, 0], position=positions, params=dummy_dataset_params())
     dataset.construct()
 
-    expected = np.array([0, 1, 2, 3, 4], dtype=np.int32)
+    expected = np.array([0, 1, 2, 3, 4], dtype=_dataset_row_dtype())
     np_assert_array_equal(expected, dataset.get_position(), strict=True)
     np_assert_array_equal(expected, dataset.get_field("position"), strict=True)
 
@@ -343,7 +344,7 @@ def test_dataset_construct_position_with_duplicates_and_out_of_order(arrow_type)
 
     # positions are remapped on the C++ side to dense indices in first-seen order:
     # 15 -> 0, 8 -> 1, 27 -> 2
-    expected = np.array([0, 0, 1, 2, 0], dtype=np.int32)
+    expected = np.array([0, 0, 1, 2, 0], dtype=_dataset_row_dtype())
     np_assert_array_equal(expected, dataset.get_position(), strict=True)
     np_assert_array_equal(expected, dataset.get_field("position"), strict=True)
 
